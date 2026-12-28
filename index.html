@@ -599,6 +599,17 @@ function applyBG(){
  h.style.background=b.head?`linear-gradient(rgba(20,30,60,.5),rgba(20,30,60,.5)),url("${b.head}") center/cover`:'';
 }
 const bgCard=()=>`<div class="card"><div class="card-title">🖼 الصور والخلفيات</div><p class="muted">صورة الشهيد العظيم مارمينا العجائبي هي الخلفية والشعار الافتراضيان، وتتزامن التغييرات مع كل الأجهزة.</p><div class="row">${[['logo','الشعار'],['page','خلفية الصفحة'],['head','خلفية الشريط العلوي']].map(([k,n])=>`<label class="btn btn-secondary">🖼 ${n}<input type="file" data-bg="${k}" accept="image/*" hidden></label>`).join('')}<button class="btn btn-secondary" data-bgdef>استعادة الافتراضي</button></div><label class="form-group">وضوح الخلفية<input type="range" id="bgOp" min="0.05" max="0.6" step="0.01" value="${setting().op??.22}"></label></div>`;
+const makeCode=()=>'SC1.'+b64(bytes(JSON.stringify({u:cfg.url,r:cfg.room,p:cfg.pwd})));
+async function connect(code){
+ let o;
+ try{const c=code.trim().split('join=').pop();if(!c.startsWith('SC1.'))throw 0;o=JSON.parse(new TextDecoder().decode(ub64(c.slice(4))));
+  const h=new URL(o.u);if(h.protocol!=='https:'||!/\.(firebaseio\.com|firebasedatabase\.app)$/.test(h.hostname)||!/^[\w-]{8,}$/.test(o.r)||!o.p)throw 0}
+ catch{return say('رمز الربط غير صحيح')}
+ if(cfg.url&&db.users.length&&(cfg.url!==o.u||cfg.room!==o.r))return say('هذا الجهاز مربوط بمزامنة أخرى، أوقفها أولًا من الإعدادات');
+ if(!confirm('ربط هذا الجهاز بقاعدة المزامنة: '+new URL(o.u).hostname+'؟ لا توافق إلا إذا وصلك الرمز من مدير السنتر.'))return;
+ Object.assign(cfg,{url:o.u,room:o.r,pwd:o.p});localStorage.setItem('cfg',JSON.stringify(cfg));meta=undefined;await sync();render();
+}
+const syncPanel=()=>!cfg.url?cfgForm():`<p>✅ المزامنة <b>مفعّلة</b>: أي تعديل يظهر على باقي الأجهزة خلال ثوانٍ.</p><div class="row"><button class="btn btn-primary" data-sync>🔄 مزامنة الآن</button><button class="btn btn-secondary" data-code>🔗 رمز الربط لجهاز آخر</button><button class="btn btn-danger" data-syncoff>إيقاف المزامنة</button></div><div id="codeBox"></div>`;
 const cfgForm=()=>`<form class="form-grid" data-f="cfg">${input('url','رابط قاعدة بيانات Firebase','url',`value="${esc(cfg.url)}" required dir="ltr"`)}${input('room','اسم الغرفة (حروف إنجليزية وأرقام)','text',`value="${esc(cfg.room)}" required pattern="[A-Za-z0-9_\\-]{8,}"`)}${input('pwd','كلمة مرور المزامنة','password','required minlength="10"')}<button class="btn btn-secondary">حفظ ومزامنة</button></form>`;
 const logo=()=>`<img class="logo" src="${esc(setting().logo||DEF_BG)}" alt="شعار السنتر">`;
 async function shrink(file,max){
@@ -614,7 +625,7 @@ function render(){
  if(!me){
   nav.innerHTML=m.innerHTML='';
   const first=!db.users.length;
-  L.innerHTML=`<div class="login-box"><div class="login-logo">${logo()}<h2>${first?'إنشاء حساب المدير':'تسجيل الدخول'}</h2></div><form class="form-grid" style="grid-template-columns:1fr" data-f="login">${first?input('name','الاسم'):''}${input('user','اسم المستخدم')}${input('pass','كلمة المرور','password','required minlength="8"')}<button class="btn btn-primary" style="justify-content:center">${first?'إنشاء الحساب':'دخول'}</button></form><details${first?' open':''}><summary>إعداد المزامنة (على جهاز جديد ابدأ من هنا)</summary>${cfgForm()}</details></div>`;
+  L.innerHTML=`<div class="login-box"><div class="login-logo">${logo()}<h2>${first?'إنشاء حساب المدير':'تسجيل الدخول'}</h2></div><form class="form-grid" style="grid-template-columns:1fr" data-f="login">${first?input('name','الاسم'):''}${input('user','اسم المستخدم')}${input('pass','كلمة المرور','password','required minlength="8"')}<button class="btn btn-primary" style="justify-content:center">${first?'إنشاء الحساب':'دخول'}</button></form><div class="row" style="margin:14px 0"><input class="form-input" id="joinCode" dir="ltr" placeholder="الصق رمز الربط SC1..." style="flex:1"><button type="button" class="btn btn-secondary" data-join>ربط الجهاز</button></div><details><summary>إعداد المزامنة يدويًا</summary>${cfgForm()}</details></div>`;
   return;
  }
  const tabs=[['home','الرئيسية'],...Object.keys(ENT).filter(c=>can(c)).map(c=>[c,ENT[c][0]]),...(can('users')?[['users','المستخدمون']]:[]),['set','الإعدادات']];
@@ -628,7 +639,7 @@ function render(){
  }else if(view==='users'){
   m.innerHTML=`<form class="card form-grid" data-f="user">${input('name','الاسم')}${input('user','اسم المستخدم')}${input('pass','كلمة المرور','password','required minlength="8"')}${field(['role','الدور',Object.values(ROLES)])}<button class="btn btn-primary">إضافة مستخدم</button></form><div class="card tbl-wrap"><table class="tbl">${db.users.map(u=>`<tr><td>${esc(u.name)}<td>${esc(u.user)}<td>${ROLES[u.role]}<td>${u.id===me.id?'':`<button class="btn btn-secondary btn-sm" data-toggle="${u.id}">${u.active?'إيقاف':'تفعيل'}</button>`}`).join('')}</table></div>`;
  }else if(view==='set'){
-  m.innerHTML=(can('users')?`<div class="card"><div class="card-title">المزامنة</div>${cfgForm()}</div>${bgCard()}`:'')+'<button class="btn btn-secondary" data-sync>مزامنة الآن</button> <button class="btn btn-secondary" data-backup>تنزيل نسخة احتياطية</button>';
+  m.innerHTML=(can('users')?`<div class="card"><div class="card-title">المزامنة</div>${syncPanel()}</div>${bgCard()}`:'')+'<button class="btn btn-secondary" data-sync>مزامنة الآن</button> <button class="btn btn-secondary" data-backup>تنزيل نسخة احتياطية</button>';
  }else{
   const [title,F]=ENT[view],fin=FIN.includes(view),w=can(view,2),old=db[view].find(r=>r.id===edit)||{};
   const rows=[...db[view]].sort((a,b)=>b.at-a.at);
@@ -684,6 +695,12 @@ document.addEventListener('click',async e=>{
  }else if(d.toggle&&can('users',2)){
   const u=db.users.find(x=>x.id===d.toggle);await put('users',{...u,active:!u.active});render();
  }else if('bgdef' in d&&can('users',2)){await setSetting({logo:'',page:'',head:'',op:.22});render()}
+ else if('join' in d)await connect($('#joinCode').value);
+ else if('code' in d&&can('users',2)){
+  const c=makeCode(),link=location.origin+location.pathname+'#join='+c,text='رابط ربط تطبيق السنتر (سري، لا تحوّله لأحد):\n'+link;
+  $('#codeBox').innerHTML=`<p class="muted">الرمز يحتوي على كلمة مرور المزامنة، فأرسله لمن تثق به فقط.</p><textarea class="form-input" dir="ltr" rows="3" style="width:100%" readonly>${esc(c)}</textarea><div class="row"><button class="btn btn-secondary" data-copy="${esc(c)}">نسخ الرمز</button><a class="btn btn-success" style="text-decoration:none" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(text)}">إرسال بواتساب</a></div>`;
+ }else if(d.copy){try{await navigator.clipboard.writeText(d.copy);b.textContent='تم النسخ'}catch{say('انسخ الرمز يدويًا')}}
+ else if('syncoff' in d&&can('users',2)){if(confirm('إيقاف المزامنة على هذا الجهاز؟ بياناته تبقى عليه.')){delete cfg.url;delete cfg.room;delete cfg.pwd;localStorage.setItem('cfg',JSON.stringify(cfg));render()}}
  else if('sync' in d)sync();
  else if('backup' in d&&can('users'))download('backup-'+new Date().toISOString().slice(0,10)+'.json',JSON.stringify(db));
  else if('csv' in d){
@@ -705,7 +722,8 @@ addEventListener('change',async e=>{
 });
 addEventListener('online',sync);addEventListener('offline',()=>status());
 (async()=>{
- idb=await open();await load();render();sync();
+ idb=await open();await load();render();
+ if(location.hash.startsWith('#join=')){const h=location.hash;history.replaceState(null,'',location.pathname);await connect(h)}else sync();
  if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js');
  navigator.storage?.persist?.();
 })().catch(e=>say('تعذر تشغيل التخزين المحلي: '+e.message));
