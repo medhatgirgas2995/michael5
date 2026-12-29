@@ -475,14 +475,15 @@ body,.main-content *{color:#000!important}.tbl th,.tbl td{border:1px solid #999;
 <script>
 const $=s=>document.querySelector(s);
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
-const COLS=['attendance','payouts','settings','users','students','teachers','groups','receipts','expenses'];
-const FIN=['receipts','expenses','payouts'];
+const COLS=['support','attendance','payouts','settings','users','students','teachers','groups','receipts','expenses'];
+const FIN=['support','receipts','expenses','payouts'];
 const ENT={
  students:['الطلاب',[['name','الاسم رباعيًا'],['grade','الصف'],['phone','الهاتف','tel'],['guardian','ولي الأمر'],['gphone','هاتف ولي الأمر','tel'],['status','الحالة',['نشط','متوقف','منسحب']],['groups','المجموعات المسجل بها','multi'],['photo','صورة الطالب','image']]],
- teachers:['المدرسون',[['name','الاسم'],['phone','الهاتف','tel'],['subject','المادة'],['rate','أجر الحصة','number']]],
- groups:['المجموعات',[['name','اسم المجموعة'],['subject','المادة'],['teacher','المدرس','teachers'],['days','المواعيد'],['fee','الاشتراك','number']]],
+ teachers:['المدرسون',[['name','الاسم'],['phone','الهاتف','tel'],['subject','المادة']]],
+ groups:['المجموعات',[['name','اسم المجموعة'],['subject','المادة'],['teacher','المدرس','teachers'],['days','المواعيد']]],
  receipts:['التحصيل',[['student','الطالب','students'],['group','المجموعة','groups'],['month','عن شهر','month'],['amount','المبلغ','number'],['method','وسيلة الدفع',['نقدي','تحويل بنكي','محفظة']]]],
  payouts:['أجور المدرسين',[['teacher','المدرس','teachers'],['month','عن شهر','month'],['amount','المبلغ','number'],['method','وسيلة الدفع',['نقدي','تحويل بنكي','محفظة']]]],
+ support:['دعم خدمة البابا شنودة',[['month','عن شهر','month'],['amount','المبلغ المستلم','number'],['note','البيان']]],
  expenses:['المصروفات',[['cat','البند',['كهرباء ومياه','نظافة وصيانة','أدوات ومطبوعات','انتقالات','تجهيزات','مستلزمات تعليمية','ضيافة','إدارية','أخرى']],['note','البيان'],['amount','المبلغ','number']]]};
 const ROLES={manager:'المدير',finance:'المسؤول المالي',admin:'المسؤول الإداري',committee:'اللجنة الإشرافية'};
 const PERM={
@@ -496,6 +497,7 @@ const cfg=JSON.parse(localStorage.getItem('cfg')||'{}');
 const dev=localStorage.getItem('dev')||crypto.randomUUID().slice(0,4).toUpperCase();
 localStorage.setItem('dev',dev);
 for(const [r,p] of Object.entries({manager:[2,2],finance:[1,2],admin:[2,0],committee:[1,1]}))Object.assign(PERM[r],{attendance:p[0],payouts:p[1]});
+PERM.manager.support=PERM.finance.support=2;PERM.committee.support=1;
 const can=(c,n=1)=>me&&(PERM[me.role][c]||0)>=n;
 const say=t=>$('#msg').textContent=t;
 
@@ -675,27 +677,39 @@ function attendancePage(){
  const t=db.teachers.find(x=>x.id===g.teacher),some=db.students.some(s=>(s.groups||[]).includes(AG));
  return `<div class="page-header"><div class="page-title">الحضور والغياب</div></div><div class="card form-grid"><label class="form-group">التاريخ<input class="form-input" type="date" data-sel="AD" value="${AD}"></label>${sel('AG','المجموعة',AG,db.groups.map(x=>[x.id,x.name]))}</div>${some?'':'<p class="muted">لم يُسجل طلاب في هذه المجموعة بعد، فيظهر كل الطلاب النشطين.</p>'}${w?'<button class="btn btn-secondary" data-allin>تسجيل الباقين حاضرين</button>':''}<div class="card tbl-wrap"><table class="tbl">${t?row(t,'المدرس'):''}${enrolled(AG).map(s=>row(s,'طالب')).join('')}</table></div>`;
 }
+const rates=()=>setting().rates||{t:50,c:10,s:70,per:'session'};
+const ratesCard=()=>{const r=rates(),n=(k,l)=>input(k,l,'number',`value="${r[k]}" min="0" step="0.5" required`);return `<div class="card"><div class="card-title">مصاريف الدروس</div><form class="form-grid" data-f="rates">${n('t','من الطالب للمدرس')}${n('c','من الطالب مصاريف للسنتر')}${n('s','دعم خدمة البابا شنودة')}<label class="form-group">تُحسب<select class="form-select" name="per">${opts([['session','عن كل حصة حضرها الطالب'],['month','شهريًا عن كل مجموعة']],r.per)}</select></label><button class="btn btn-primary">حفظ</button></form><p class="muted">يدفع الطالب ${r.t+r.c}، ويتقاضى المدرس ${r.t+r.s} عن الطالب.</p></div>`};
+// وحدات المحاسبة: حصة حضرها طالب، أو طالب مسجل في مجموعة شهريًا
+function units(){
+ const ids=new Set(db.students.map(s=>s.id));
+ if(rates().per==='session')return db.attendance.filter(x=>x.date.startsWith(RM)&&x.status==='حاضر'&&ids.has(x.person)).map(x=>({s:x.person,g:x.group,rt:x.rt||rates()}));
+ return db.students.filter(s=>s.status==='نشط').flatMap(s=>(s.groups||[]).map(g=>({s:s.id,g,rt:rates()})));
+}
 function reportsPage(){
- const isT=RT==='teachers',money=can(isT?'payouts':'receipts'),list=db[RT];
+ const isT=RT==='teachers',money=can(isT?'payouts':'receipts'),list=db[RT],U=units();
  if(!list.some(p=>p.id===RP))RP='';
  const people=RP?list.filter(p=>p.id===RP):list;
+ const teacherOf=g=>db.groups.find(x=>x.id===g)?.teacher;
  const pays=p=>db[isT?'payouts':'receipts'].filter(r=>r[isT?'teacher':'student']===p.id&&r.month===RM);
  const att=p=>db.attendance.filter(x=>x.person===p.id&&x.date.startsWith(RM));
+ const total=(L,k)=>L.reduce((n,u)=>n+P(u.rt[k]),0);
  let due=0,paid=0;
  const rows=people.map(p=>{
-  const A=att(p),yes=A.filter(x=>x.status==='حاضر').length,no=A.length-yes;
-  const d=isT?yes*P(p.rate):p.status==='نشط'?(p.groups||[]).reduce((s,i)=>s+P(db.groups.find(g=>g.id===i)?.fee),0):0;
-  const q=pays(p).reduce((s,r)=>s+r.amount,0);due+=d;paid+=q;
-  return [p.name,isT?p.subject||'':show('groups','multi',p.groups),yes,no,...(money?[M(d),M(q),M(d-q)]:[])];
+  const A=att(p),yes=A.filter(x=>x.status==='حاضر').length,mine=U.filter(u=>isT?teacherOf(u.g)===p.id:u.s===p.id);
+  const d=total(mine,'t')+total(mine,isT?'s':'c'),q=pays(p).reduce((n,r)=>n+r.amount,0);due+=d;paid+=q;
+  const m=money?(isT?[M(total(mine,'t')),M(total(mine,'s')),M(d),M(q),M(d-q)]:[M(d),M(q),M(d-q)]):[];
+  return isT?[p.name,p.subject||'',yes,A.length-yes,mine.length,...m]:[p.name,show('groups','multi',p.groups),yes,A.length-yes,...m];
  });
- const head=['الاسم',isT?'المادة':'المجموعات','حضور','غياب',...(money?[isT?'الأجر المستحق':'المطلوب',isT?'المسدد':'المحصل','المتبقي']:[])];
+ const head=isT?['المدرس','المادة','حضوره','غيابه',rates().per==='session'?'حصص الطلاب':'الطلاب',...(money?['من الطلاب','من الدعم','المستحق','المسدد','المتبقي']:[])]:['الاسم','المجموعات','حضور','غياب',...(money?['المطلوب','المحصل','المتبقي']:[])];
+ const got=db.support.filter(r=>r.month===RM).reduce((n,r)=>n+r.amount,0),need=total(U,'s');
+ const summary=money&&!RP?`<h3>ملخص الشهر</h3>${table(['البيان','المبلغ'],[['المطلوب من الطلاب',M(total(U,'t')+total(U,'c'))],['مصاريف السنتر',M(total(U,'c'))],['دعم خدمة البابا شنودة المطلوب',M(need)],['الدعم المستلم',M(got)],['الدعم المتبقي',M(need-got)],['إجمالي مستحق المدرسين',M(total(U,'t')+need)]])}`:'';
  let detail='';
  if(RP){const p=people[0];detail='<h3>سجل الحضور</h3>'+table(['التاريخ','المجموعة','الحالة'],att(p).sort((x,y)=>x.date<y.date?-1:1).map(x=>[x.date,label('groups',x.group),x.status]))+(money?`<h3>${isT?'المبالغ المسددة':'الإيصالات'}</h3>`+table(['الرقم','التاريخ','المبلغ','الوسيلة'],pays(p).map(r=>[r.code,new Date(r.at).toLocaleDateString('ar-EG'),M(r.amount),r.method])):'')}
- return `<div class="card form-grid noprint">${sel('RT','نوع التقرير',RT,[['students','الطلاب والتحصيل'],['teachers','المدرسون والأجور']])}<label class="form-group">الشهر<input class="form-input" type="month" data-sel="RM" value="${RM}"></label>${sel('RP','الاسم',RP,[['','الكل'],...list.map(p=>[p.id,p.name])])}<button class="btn btn-primary" data-print>🖨 طباعة / حفظ PDF</button></div><h2>${isT?'تقرير المدرسين':'تقرير الطلاب'} عن شهر ${esc(RM)}</h2>${table(head,rows)}${money?`<p><b>إجمالي المستحق: ${M(due)}، المدفوع: ${M(paid)}، المتبقي: ${M(due-paid)}</b></p>`:''}${detail}`;
+ return `<div class="card form-grid noprint">${sel('RT','نوع التقرير',RT,[['students','الطلاب والتحصيل'],['teachers','المدرسون والأجور']])}<label class="form-group">الشهر<input class="form-input" type="month" data-sel="RM" value="${RM}"></label>${sel('RP','الاسم',RP,[['','الكل'],...list.map(p=>[p.id,p.name])])}<button class="btn btn-primary" data-print>🖨 طباعة / حفظ PDF</button></div><h2>${isT?'تقرير المدرسين':'تقرير الطلاب'} عن شهر ${esc(RM)}</h2>${table(head,rows)}${money?`<p><b>إجمالي المستحق: ${M(due)}، المدفوع: ${M(paid)}، المتبقي: ${M(due-paid)}</b></p>`:''}${summary}${detail}`;
 }
 addEventListener('change',e=>{const k=e.target.dataset.sel,v=e.target.value;if(!k)return;if(k==='AD')AD=v||AD;else if(k==='AG')AG=v;else if(k==='RM')RM=v||RM;else if(k==='RT'){RT=v;RP=''}else RP=v;render()});
 async function mark(ids,status){
- for(const p of ids){const r={id:attId(p),date:AD,group:AG,person:p,status,u:Date.now()},i=db.attendance.findIndex(x=>x.id===r.id);i<0?db.attendance.push(r):db.attendance[i]=r}
+ for(const p of ids){const r={rt:rates(),id:attId(p),date:AD,group:AG,person:p,status,u:Date.now()},i=db.attendance.findIndex(x=>x.id===r.id);i<0?db.attendance.push(r):db.attendance[i]=r}
  localStorage.setItem('dirty',Date.now()+Math.random());await save();render();sync();
 }
 addEventListener('input',async e=>{
@@ -723,17 +737,17 @@ function render(){
   return;
  }
  const tabs=[['home','الرئيسية'],...Object.keys(ENT).filter(c=>can(c)).map(c=>[c,ENT[c][0]]),['attendance','الحضور والغياب'],['reports','التقارير'],...(can('users')?[['users','المستخدمون']]:[]),['set','الإعدادات']];
- const IC={home:'layout-dashboard',students:'users',teachers:'chalkboard',groups:'users-group',receipts:'cash',expenses:'receipt',users:'user-shield',set:'settings',attendance:'checklist',reports:'printer',payouts:'coin',out:'logout'};
+ const IC={home:'layout-dashboard',students:'users',teachers:'chalkboard',groups:'users-group',receipts:'cash',expenses:'receipt',users:'user-shield',set:'settings',support:'heart-handshake',attendance:'checklist',reports:'printer',payouts:'coin',out:'logout'};
  nav.innerHTML='<div class="nav-section">'+[...tabs,['out','خروج']].map(([k,n])=>`<div class="nav-item ${k===view?'active':''}" role="button" tabindex="0" data-v="${k}"><i class="ti ti-${IC[k]}"></i>${n}</div>`).join('')+'</div>';
  if(view==='home'){
   const sum=c=>db[c].reduce((s,r)=>s+r.amount,0)/100;
   const s=[['طلاب نشطون',db.students.filter(x=>x.status==='نشط').length],['المجموعات',db.groups.length]];
-  if(can('receipts'))s.push(['الإيرادات',sum('receipts').toFixed(2)],['المصروفات والأجور',(sum('expenses')+sum('payouts')).toFixed(2)],['الرصيد',(sum('receipts')-sum('expenses')-sum('payouts')).toFixed(2)]);
+  if(can('receipts'))s.push(['الإيرادات والدعم',(sum('receipts')+sum('support')).toFixed(2)],['المصروفات والأجور',(sum('expenses')+sum('payouts')).toFixed(2)],['الرصيد',(sum('receipts')+sum('support')-sum('expenses')-sum('payouts')).toFixed(2)]);
   m.innerHTML=`<div class="page-header"><div class="page-title">لوحة التحكم</div>${can('users',2)?'<button class="btn btn-primary" data-v="users"><i class="ti ti-user-plus"></i> إضافة مستخدم</button>':''}</div><div class="kpi-grid" style="grid-template-columns:repeat(auto-fit,minmax(190px,1fr))">${s.map(([n,v],i)=>`<div class="kpi-card"><div class="kpi-icon" style="background:rgba(var(--${['blue','green','green','red','yellow'][i]}-rgb),.15)"><i class="ti ti-${['users','users-group','trending-up','trending-down','wallet'][i]}"></i></div><div><div class="kpi-val">${v}</div><div class="kpi-lbl">${n}</div></div></div>`).join('')}</div>`;
  }else if(view==='users'){
   m.innerHTML=`<form class="card form-grid" data-f="user">${input('name','الاسم')}${input('user','اسم المستخدم')}${input('pass','كلمة المرور','password','required minlength="4" maxlength="8"')}${field(['role','الدور',Object.values(ROLES)])}<button class="btn btn-primary">إضافة مستخدم</button></form><div class="card tbl-wrap"><table class="tbl">${db.users.map(u=>`<tr><td>${esc(u.name)}<td>${esc(u.user)}<td>${ROLES[u.role]}<td><button class="btn btn-secondary btn-sm" data-pw="${u.id}">تغيير كلمة السر</button> ${u.id===me.id?'':`<button class="btn btn-secondary btn-sm" data-toggle="${u.id}">${u.active?'إيقاف':'تفعيل'}</button>`}`).join('')}</table></div>`;
  }else if(view==='set'){
-  m.innerHTML=(can('users')?`<div class="card"><div class="card-title">المزامنة</div>${syncPanel()}</div>${bgCard()}`:'')+'<button class="btn btn-secondary" data-sync>مزامنة الآن</button> <button class="btn btn-secondary" data-backup>تنزيل نسخة احتياطية</button>';
+  m.innerHTML=(can('users')?`<div class="card"><div class="card-title">المزامنة</div>${syncPanel()}</div>${ratesCard()}${bgCard()}`:'')+'<button class="btn btn-secondary" data-sync>مزامنة الآن</button> <button class="btn btn-secondary" data-backup>تنزيل نسخة احتياطية</button>';
  }else if(view==='attendance'){
   m.innerHTML=attendancePage();
  }else if(view==='reports'){
@@ -753,6 +767,7 @@ document.addEventListener('submit',async e=>{
  say('');
  try{
   for(const [k,v] of Object.entries(d))if(v instanceof File){if(v.size)d[k]=await shrink(v,160);else delete d[k]}
+  if(kind==='rates'){if(can('users',2)){await setSetting({rates:{t:+d.t,c:+d.c,s:+d.s,per:d.per}});touched=false;render()}return}
   if(kind==='cfg'){Object.assign(cfg,d);localStorage.setItem('cfg',JSON.stringify(cfg));await sync();render();return}
   if(kind==='login'&&db.users.length){
    const u=db.users.find(x=>x.user===d.user&&x.active);
