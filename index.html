@@ -434,13 +434,24 @@ body,.btn,.form-input,.form-select{font-family:"Cairo","Segoe UI",Tahoma,sans-se
 .header{background:var(--head);color:#fff}.header h1,.header p,.header #state{color:#fff}.header .theme-btn{background:rgba(255,255,255,.14);border-color:rgba(255,255,255,.24);color:#fff}
 .nav-item{margin:2px 10px;border-radius:10px;border:0}.nav-item.active{background:var(--on);color:#fff;font-weight:700}
 .btn-primary{background:var(--on)}.card,.kpi-card{border-radius:14px}
+[hidden]{display:none!important}#install{padding:6px 10px;font-size:12px}
+@media print{html,body,#app,.body-wrap,.main-content{height:auto!important;overflow:visible!important;display:block!important;background:#fff!important}
+.header,.sidebar,.noprint,#install,#msg,#loginScreen,.body-wrap::before{display:none!important}.card{border:0;box-shadow:none;background:#fff}
+body,.main-content *{color:#000!important}.tbl th,.tbl td{border:1px solid #999;padding:4px 6px;font-size:11px;white-space:normal}}
+#state{padding:4px 12px;border-radius:999px;font-weight:800;font-size:13px;white-space:nowrap}
+.header #state{color:#fff}#state.ok{background:#12a150;box-shadow:0 0 0 3px rgba(34,197,94,.45),0 0 14px #22c55e}
+#state.wait{background:#b7791f}#state.bad{background:#c53030}#state.local{background:#64748b}
+.header{flex-wrap:wrap;height:auto!important;min-height:58px;row-gap:4px;padding-top:6px;padding-bottom:6px}
+#online{flex-basis:100%;display:flex;gap:6px;overflow-x:auto;font-size:12px}#online:empty{display:none}
+#online span{background:rgba(255,255,255,.16);border-radius:999px;padding:1px 10px;white-space:nowrap}#online span::before{content:'● ';color:#4ade80}
+@media print{.header{display:none!important}}
 </style>
 </head>
 <body>
 <div id="loginScreen"></div>
 <div id="app">
 <div class="header"><div class="header-logo"><button class="theme-btn menu" data-menu aria-label="القائمة"><i class="ti ti-menu-2"></i></button><span id="brand"></span><div><h1>إدارة السنتر التعليمي</h1><p id="who"></p></div></div>
-<div class="header-right"><span id="state"></span><button class="theme-btn" data-theme aria-label="تغيير المظهر"><i class="ti ti-moon"></i></button></div></div>
+<div class="header-right"><span id="state"></span><button class="theme-btn" data-theme aria-label="تغيير المظهر"><i class="ti ti-moon"></i></button></div><div id="online" aria-label="المتصلون الآن"></div></div>
 <div class="body-wrap"><nav class="sidebar"></nav><main class="main-content"></main></div>
 </div>
 <div id="msg" role="status"></div>
@@ -448,13 +459,14 @@ body,.btn,.form-input,.form-select{font-family:"Cairo","Segoe UI",Tahoma,sans-se
 <script>
 const $=s=>document.querySelector(s);
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
-const COLS=['settings','users','students','teachers','groups','receipts','expenses'];
-const FIN=['receipts','expenses'];
+const COLS=['attendance','payouts','settings','users','students','teachers','groups','receipts','expenses'];
+const FIN=['receipts','expenses','payouts'];
 const ENT={
- students:['الطلاب',[['name','الاسم رباعيًا'],['grade','الصف'],['phone','الهاتف','tel'],['guardian','ولي الأمر'],['gphone','هاتف ولي الأمر','tel'],['status','الحالة',['نشط','متوقف','منسحب']],['photo','صورة الطالب','image']]],
+ students:['الطلاب',[['name','الاسم رباعيًا'],['grade','الصف'],['phone','الهاتف','tel'],['guardian','ولي الأمر'],['gphone','هاتف ولي الأمر','tel'],['status','الحالة',['نشط','متوقف','منسحب']],['groups','المجموعات المسجل بها','multi'],['photo','صورة الطالب','image']]],
  teachers:['المدرسون',[['name','الاسم'],['phone','الهاتف','tel'],['subject','المادة'],['rate','أجر الحصة','number']]],
  groups:['المجموعات',[['name','اسم المجموعة'],['subject','المادة'],['teacher','المدرس','teachers'],['days','المواعيد'],['fee','الاشتراك','number']]],
  receipts:['التحصيل',[['student','الطالب','students'],['group','المجموعة','groups'],['month','عن شهر','month'],['amount','المبلغ','number'],['method','وسيلة الدفع',['نقدي','تحويل بنكي','محفظة']]]],
+ payouts:['أجور المدرسين',[['teacher','المدرس','teachers'],['month','عن شهر','month'],['amount','المبلغ','number'],['method','وسيلة الدفع',['نقدي','تحويل بنكي','محفظة']]]],
  expenses:['المصروفات',[['cat','البند',['كهرباء ومياه','نظافة وصيانة','أدوات ومطبوعات','انتقالات','تجهيزات','مستلزمات تعليمية','ضيافة','إدارية','أخرى']],['note','البيان'],['amount','المبلغ','number']]]};
 const ROLES={manager:'المدير',finance:'المسؤول المالي',admin:'المسؤول الإداري',committee:'اللجنة الإشرافية'};
 const PERM={
@@ -467,6 +479,7 @@ let db=Object.fromEntries(COLS.map(c=>[c,[]])),me=null,view='home',edit=null,idb
 const cfg=JSON.parse(localStorage.getItem('cfg')||'{}');
 const dev=localStorage.getItem('dev')||crypto.randomUUID().slice(0,4).toUpperCase();
 localStorage.setItem('dev',dev);
+for(const [r,p] of Object.entries({manager:[2,2],finance:[1,2],admin:[2,0],committee:[1,1]}))Object.assign(PERM[r],{attendance:p[0],payouts:p[1]});
 const can=(c,n=1)=>me&&(PERM[me.role][c]||0)>=n;
 const say=t=>$('#msg').textContent=t;
 
@@ -500,9 +513,26 @@ async function fb(path,method,body){
  if(!r.ok)throw Error(r.status===401?'قواعد Firebase ترفض الوصول':'خطأ '+r.status);
  return r.json();
 }
+let syncOK=false;
 function status(t){
- $('#state').textContent=(!cfg.url?'محلي فقط':navigator.onLine?'متصل':'غير متصل')+(localStorage.getItem('dirty')?'، تغييرات لم تُرفع':'')+(t?'، '+t:'');
+ const e=$('#state'),dirty=localStorage.getItem('dirty');
+ const [c,x]=!cfg.url?['local','محلي فقط']:!navigator.onLine?['bad','غير متصل']:syncing?['wait','جارٍ المزامنة']:!syncOK?['bad','المزامنة متوقفة']:dirty?['wait','تغييرات لم تُرفع']:['ok','✓ المزامنة تعمل'];
+ e.className=c;e.textContent=x;e.title=t||'';
+ if(c==='bad'||c==='local')$('#online').innerHTML='';
 }
+let beatAt=0;
+async function beat(){
+ if(!cfg.url||!navigator.onLine||!syncOK)return;
+ if(!me){$('#online').innerHTML='';return}
+ beatAt=Date.now();
+ try{
+  await fb('/p/'+dev,'PUT',{t:{'.sv':'timestamp'},...await enc({name:me.name,role:me.role})});
+  const all=await fb('/p')||{},now=all[dev]?.t,list=[];
+  for(const [k,v] of Object.entries(all))if(now-v.t<45000)try{const u=await dec(v);list.push(`<span>${esc(u.name)}، ${ROLES[u.role]||''}${k===dev?' (أنت)':''}</span>`)}catch{}
+  $('#online').innerHTML=me?list.join(''):'';
+ }catch{}
+}
+setInterval(()=>{if(Date.now()-beatAt>14000)beat()},3000);
 async function sync(){
  if(syncing||!cfg.url||!navigator.onLine)return status();
  syncing=true;status('جارٍ المزامنة');
@@ -518,10 +548,10 @@ async function sync(){
   meta=await fb('/meta');
   if(localStorage.getItem('dirty')===mark)localStorage.removeItem('dirty');
   if(me){const u=db.users.find(x=>x.id===me.id);me=u&&u.active?u:null}
-  say('');syncing=false;status('آخر مزامنة '+new Date().toLocaleTimeString('ar-EG'));
+  say('');syncing=false;syncOK=true;if(Date.now()-beatAt>14000)beat();status('آخر مزامنة '+new Date().toLocaleTimeString('ar-EG'));
   if(!touched||!me)render();
   return;
- }catch(e){say('لم تتم المزامنة: '+e.message)}
+ }catch(e){syncOK=false;say('لم تتم المزامنة: '+e.message)}
  syncing=false;status();
 }
 setInterval(async()=>{if(cfg.url&&navigator.onLine&&!syncing)try{if(await fb('/meta')!==meta||localStorage.getItem('dirty'))sync()}catch{}},4000);
@@ -539,8 +569,9 @@ async function hash(pass,salt){
 }
 
 const label=(c,id)=>db[c].find(r=>r.id===id)?.name||'';
-const show=(k,t,v)=>ENT[t]?label(t,v):k==='amount'?(v/100).toFixed(2):v;
+const show=(k,t,v)=>t==='multi'?(v||[]).map(i=>label('groups',i)).join('، '):ENT[t]?label(t,v):k==='amount'?(v/100).toFixed(2):v;
 function field([k,l,t],v=''){
+ if(t==='multi')return `<div class="form-group">${l}<div class="row">${db.groups.map(g=>`<label><input type="checkbox" name="${k}" value="${g.id}"${(v||[]).includes(g.id)?' checked':''}> ${esc(g.name)}</label>`).join('')||'<span class="muted">أضف مجموعة أولًا</span>'}</div></div>`;
  if(t==='image'){PH=v;return `<div class="form-group">${l}<span id="phPrev">${av({photo:v},72)}</span><div class="row">${[['📷 كاميرا',' capture="user"'],['🖼 من المعرض','']].map(([n,c])=>`<label class="btn btn-secondary btn-sm">${n}<input type="file" data-ph accept="image/*"${c} hidden></label>`).join('')}</div></div>`}
  let x;
  if(Array.isArray(t)||ENT[t]){
@@ -609,7 +640,51 @@ async function connect(code){
  if(!confirm('ربط هذا الجهاز بقاعدة المزامنة: '+new URL(o.u).hostname+'؟ لا توافق إلا إذا وصلك الرمز من مدير السنتر.'))return;
  Object.assign(cfg,{url:o.u,room:o.r,pwd:o.p});localStorage.setItem('cfg',JSON.stringify(cfg));meta=undefined;await sync();render();
 }
-const syncPanel=()=>!cfg.url?cfgForm():`<p>✅ المزامنة <b>مفعّلة</b>: أي تعديل يظهر على باقي الأجهزة خلال ثوانٍ.</p><div class="row"><button class="btn btn-primary" data-sync>🔄 مزامنة الآن</button><button class="btn btn-secondary" data-code>🔗 رمز الربط لجهاز آخر</button><button class="btn btn-danger" data-syncoff>إيقاف المزامنة</button></div><div id="codeBox"></div>`;
+const joinBox=()=>`<div class="row" style="margin:14px 0"><input class="form-input" id="joinCode" dir="ltr" placeholder="الصق رمز الربط SC1..." style="flex:1"><button type="button" class="btn btn-secondary" data-join>ربط الجهاز</button></div><details><summary>إعداد المزامنة يدويًا (للمدير)</summary>${cfgForm()}</details>`;
+const syncPanel=()=>!cfg.url?joinBox():`<p>✅ المزامنة <b>مفعّلة</b>: أي تعديل يظهر على باقي الأجهزة خلال ثوانٍ.</p><div class="row"><button class="btn btn-primary" data-sync>🔄 مزامنة الآن</button><button class="btn btn-secondary" data-code>🔗 رمز الربط لجهاز آخر</button><button class="btn btn-danger" data-syncoff>إيقاف المزامنة</button></div><div id="codeBox"></div>`;
+let AD=new Date().toLocaleDateString('en-CA'),AG='',RM=AD.slice(0,7),RT='students',RP='';
+const P=x=>Math.round((+x||0)*100),M=x=>(x/100).toFixed(2);
+const table=(h,rows)=>`<div class="card tbl-wrap"><table class="tbl"><tr>${h.map(x=>`<th>${x}</th>`).join('')}</tr>${rows.map(r=>`<tr>${r.map(x=>`<td>${esc(x)}</td>`).join('')}</tr>`).join('')||'<tr><td>لا توجد بيانات</td></tr>'}</table></div>`;
+const opts=(list,v)=>list.map(([i,n])=>`<option value="${esc(i)}"${i===v?' selected':''}>${esc(n)}</option>`).join('');
+const sel=(k,l,v,list)=>`<label class="form-group">${l}<select class="form-select" data-sel="${k}">${opts(list,v)}</select></label>`;
+const enrolled=g=>{const act=db.students.filter(s=>s.status==='نشط'),m=act.filter(s=>(s.groups||[]).includes(g));return m.length?m:act};
+const attId=(p)=>AD+'|'+AG+'|'+p;
+function attendancePage(){
+ if(!db.groups.some(g=>g.id===AG))AG=db.groups[0]?.id||'';
+ const g=db.groups.find(x=>x.id===AG),w=can('attendance',2);
+ if(!g)return '<div class="card">أضف مجموعة أولًا ثم سجّل الحضور.</div>';
+ const row=(p,kind)=>{const s=db.attendance.find(x=>x.id===attId(p.id))?.status;return `<tr><td>${esc(p.name)}<td>${kind}<td>${['حاضر','غائب'].map(v=>`<button class="btn btn-sm ${s===v?(v==='حاضر'?'btn-success':'btn-danger'):'btn-secondary'}" ${w?'':'disabled'} data-att="${p.id}" data-s="${v}">${v}</button>`).join(' ')}`};
+ const t=db.teachers.find(x=>x.id===g.teacher),some=db.students.some(s=>(s.groups||[]).includes(AG));
+ return `<div class="page-header"><div class="page-title">الحضور والغياب</div></div><div class="card form-grid"><label class="form-group">التاريخ<input class="form-input" type="date" data-sel="AD" value="${AD}"></label>${sel('AG','المجموعة',AG,db.groups.map(x=>[x.id,x.name]))}</div>${some?'':'<p class="muted">لم يُسجل طلاب في هذه المجموعة بعد، فيظهر كل الطلاب النشطين.</p>'}${w?'<button class="btn btn-secondary" data-allin>تسجيل الباقين حاضرين</button>':''}<div class="card tbl-wrap"><table class="tbl">${t?row(t,'المدرس'):''}${enrolled(AG).map(s=>row(s,'طالب')).join('')}</table></div>`;
+}
+function reportsPage(){
+ const isT=RT==='teachers',money=can(isT?'payouts':'receipts'),list=db[RT];
+ if(!list.some(p=>p.id===RP))RP='';
+ const people=RP?list.filter(p=>p.id===RP):list;
+ const pays=p=>db[isT?'payouts':'receipts'].filter(r=>r[isT?'teacher':'student']===p.id&&r.month===RM);
+ const att=p=>db.attendance.filter(x=>x.person===p.id&&x.date.startsWith(RM));
+ let due=0,paid=0;
+ const rows=people.map(p=>{
+  const A=att(p),yes=A.filter(x=>x.status==='حاضر').length,no=A.length-yes;
+  const d=isT?yes*P(p.rate):p.status==='نشط'?(p.groups||[]).reduce((s,i)=>s+P(db.groups.find(g=>g.id===i)?.fee),0):0;
+  const q=pays(p).reduce((s,r)=>s+r.amount,0);due+=d;paid+=q;
+  return [p.name,isT?p.subject||'':show('groups','multi',p.groups),yes,no,...(money?[M(d),M(q),M(d-q)]:[])];
+ });
+ const head=['الاسم',isT?'المادة':'المجموعات','حضور','غياب',...(money?[isT?'الأجر المستحق':'المطلوب',isT?'المسدد':'المحصل','المتبقي']:[])];
+ let detail='';
+ if(RP){const p=people[0];detail='<h3>سجل الحضور</h3>'+table(['التاريخ','المجموعة','الحالة'],att(p).sort((x,y)=>x.date<y.date?-1:1).map(x=>[x.date,label('groups',x.group),x.status]))+(money?`<h3>${isT?'المبالغ المسددة':'الإيصالات'}</h3>`+table(['الرقم','التاريخ','المبلغ','الوسيلة'],pays(p).map(r=>[r.code,new Date(r.at).toLocaleDateString('ar-EG'),M(r.amount),r.method])):'')}
+ return `<div class="card form-grid noprint">${sel('RT','نوع التقرير',RT,[['students','الطلاب والتحصيل'],['teachers','المدرسون والأجور']])}<label class="form-group">الشهر<input class="form-input" type="month" data-sel="RM" value="${RM}"></label>${sel('RP','الاسم',RP,[['','الكل'],...list.map(p=>[p.id,p.name])])}<button class="btn btn-primary" data-print>🖨 طباعة / حفظ PDF</button></div><h2>${isT?'تقرير المدرسين':'تقرير الطلاب'} عن شهر ${esc(RM)}</h2>${table(head,rows)}${money?`<p><b>إجمالي المستحق: ${M(due)}، المدفوع: ${M(paid)}، المتبقي: ${M(due-paid)}</b></p>`:''}${detail}`;
+}
+addEventListener('change',e=>{const k=e.target.dataset.sel,v=e.target.value;if(!k)return;if(k==='AD')AD=v||AD;else if(k==='AG')AG=v;else if(k==='RM')RM=v||RM;else if(k==='RT'){RT=v;RP=''}else RP=v;render()});
+async function mark(ids,status){
+ for(const p of ids){const r={id:attId(p),date:AD,group:AG,person:p,status,u:Date.now()},i=db.attendance.findIndex(x=>x.id===r.id);i<0?db.attendance.push(r):db.attendance[i]=r}
+ localStorage.setItem('dirty',Date.now()+Math.random());await save();render();sync();
+}
+addEventListener('input',async e=>{
+ const t=e.target,f=t.form;if(me||t.name!=='pass'||f?.dataset.f!=='login'||!db.users.length||t.value.length<4)return;
+ const v=t.value,u=db.users.find(x=>x.user===f.elements.user.value&&x.active);
+ if(u&&await hash(v,u.id)===u.hash&&t.value===v&&!me){me=u;view='home';say('');render()}
+});
 const cfgForm=()=>`<form class="form-grid" data-f="cfg">${input('url','رابط قاعدة بيانات Firebase','url',`value="${esc(cfg.url)}" required dir="ltr"`)}${input('room','اسم الغرفة (حروف إنجليزية وأرقام)','text',`value="${esc(cfg.room)}" required pattern="[A-Za-z0-9_\\-]{8,}"`)}${input('pwd','كلمة مرور المزامنة','password','required minlength="10"')}<button class="btn btn-secondary">حفظ ومزامنة</button></form>`;
 const logo=()=>`<img class="logo" src="${esc(setting().logo||DEF_BG)}" alt="شعار السنتر">`;
 async function shrink(file,max){
@@ -622,24 +697,29 @@ function render(){
  status();
  const nav=$('nav'),m=$('main'),L=$('#loginScreen');
  touched=false;PH='';applyBG();L.hidden=!!me;$('#brand').innerHTML=logo();$('#who').textContent=me?me.name+'، '+ROLES[me.role]:'';
+ if(me)L.innerHTML='';
  if(!me){
   nav.innerHTML=m.innerHTML='';
   const first=!db.users.length;
-  L.innerHTML=`<div class="login-box"><div class="login-logo">${logo()}<h2>${first?'إنشاء حساب المدير':'تسجيل الدخول'}</h2></div><form class="form-grid" style="grid-template-columns:1fr" data-f="login">${first?input('name','الاسم'):''}${input('user','اسم المستخدم')}${input('pass','كلمة المرور','password','required minlength="8"')}<button class="btn btn-primary" style="justify-content:center">${first?'إنشاء الحساب':'دخول'}</button></form><div class="row" style="margin:14px 0"><input class="form-input" id="joinCode" dir="ltr" placeholder="الصق رمز الربط SC1..." style="flex:1"><button type="button" class="btn btn-secondary" data-join>ربط الجهاز</button></div><details><summary>إعداد المزامنة يدويًا</summary>${cfgForm()}</details></div>`;
+  L.innerHTML=`<div class="login-box"><div class="login-logo">${logo()}<h2>${first?'إنشاء حساب المدير':'تسجيل الدخول'}</h2></div><form class="form-grid" style="grid-template-columns:1fr" data-f="login">${first?input('name','الاسم'):''}${input('user','اسم المستخدم')}${input('pass','كلمة المرور','password',first?'required minlength="4" maxlength="8"':'required')}<button class="btn btn-primary" style="justify-content:center">${first?'إنشاء الحساب':'دخول'}</button></form>${!first?'':cfg.url?'<button type="button" class="btn btn-secondary" data-syncreset>إعادة ربط المزامنة</button>':joinBox()}</div>`;
   return;
  }
- const tabs=[['home','الرئيسية'],...Object.keys(ENT).filter(c=>can(c)).map(c=>[c,ENT[c][0]]),...(can('users')?[['users','المستخدمون']]:[]),['set','الإعدادات']];
- const IC={home:'layout-dashboard',students:'users',teachers:'chalkboard',groups:'users-group',receipts:'cash',expenses:'receipt',users:'user-shield',set:'settings',out:'logout'};
+ const tabs=[['home','الرئيسية'],...Object.keys(ENT).filter(c=>can(c)).map(c=>[c,ENT[c][0]]),['attendance','الحضور والغياب'],['reports','التقارير'],...(can('users')?[['users','المستخدمون']]:[]),['set','الإعدادات']];
+ const IC={home:'layout-dashboard',students:'users',teachers:'chalkboard',groups:'users-group',receipts:'cash',expenses:'receipt',users:'user-shield',set:'settings',attendance:'checklist',reports:'printer',payouts:'coin',out:'logout'};
  nav.innerHTML='<div class="nav-section">'+[...tabs,['out','خروج']].map(([k,n])=>`<div class="nav-item ${k===view?'active':''}" role="button" tabindex="0" data-v="${k}"><i class="ti ti-${IC[k]}"></i>${n}</div>`).join('')+'</div>';
  if(view==='home'){
   const sum=c=>db[c].reduce((s,r)=>s+r.amount,0)/100;
   const s=[['طلاب نشطون',db.students.filter(x=>x.status==='نشط').length],['المجموعات',db.groups.length]];
-  if(can('receipts'))s.push(['الإيرادات',sum('receipts').toFixed(2)],['المصروفات',sum('expenses').toFixed(2)],['الرصيد',(sum('receipts')-sum('expenses')).toFixed(2)]);
-  m.innerHTML=`<div class="page-header"><div class="page-title">لوحة التحكم</div></div><div class="kpi-grid" style="grid-template-columns:repeat(auto-fit,minmax(190px,1fr))">${s.map(([n,v],i)=>`<div class="kpi-card"><div class="kpi-icon" style="background:rgba(var(--${['blue','green','green','red','yellow'][i]}-rgb),.15)"><i class="ti ti-${['users','users-group','trending-up','trending-down','wallet'][i]}"></i></div><div><div class="kpi-val">${v}</div><div class="kpi-lbl">${n}</div></div></div>`).join('')}</div>`;
+  if(can('receipts'))s.push(['الإيرادات',sum('receipts').toFixed(2)],['المصروفات والأجور',(sum('expenses')+sum('payouts')).toFixed(2)],['الرصيد',(sum('receipts')-sum('expenses')-sum('payouts')).toFixed(2)]);
+  m.innerHTML=`<div class="page-header"><div class="page-title">لوحة التحكم</div>${can('users',2)?'<button class="btn btn-primary" data-v="users"><i class="ti ti-user-plus"></i> إضافة مستخدم</button>':''}</div><div class="kpi-grid" style="grid-template-columns:repeat(auto-fit,minmax(190px,1fr))">${s.map(([n,v],i)=>`<div class="kpi-card"><div class="kpi-icon" style="background:rgba(var(--${['blue','green','green','red','yellow'][i]}-rgb),.15)"><i class="ti ti-${['users','users-group','trending-up','trending-down','wallet'][i]}"></i></div><div><div class="kpi-val">${v}</div><div class="kpi-lbl">${n}</div></div></div>`).join('')}</div>`;
  }else if(view==='users'){
-  m.innerHTML=`<form class="card form-grid" data-f="user">${input('name','الاسم')}${input('user','اسم المستخدم')}${input('pass','كلمة المرور','password','required minlength="8"')}${field(['role','الدور',Object.values(ROLES)])}<button class="btn btn-primary">إضافة مستخدم</button></form><div class="card tbl-wrap"><table class="tbl">${db.users.map(u=>`<tr><td>${esc(u.name)}<td>${esc(u.user)}<td>${ROLES[u.role]}<td>${u.id===me.id?'':`<button class="btn btn-secondary btn-sm" data-toggle="${u.id}">${u.active?'إيقاف':'تفعيل'}</button>`}`).join('')}</table></div>`;
+  m.innerHTML=`<form class="card form-grid" data-f="user">${input('name','الاسم')}${input('user','اسم المستخدم')}${input('pass','كلمة المرور','password','required minlength="4" maxlength="8"')}${field(['role','الدور',Object.values(ROLES)])}<button class="btn btn-primary">إضافة مستخدم</button></form><div class="card tbl-wrap"><table class="tbl">${db.users.map(u=>`<tr><td>${esc(u.name)}<td>${esc(u.user)}<td>${ROLES[u.role]}<td><button class="btn btn-secondary btn-sm" data-pw="${u.id}">تغيير كلمة السر</button> ${u.id===me.id?'':`<button class="btn btn-secondary btn-sm" data-toggle="${u.id}">${u.active?'إيقاف':'تفعيل'}</button>`}`).join('')}</table></div>`;
  }else if(view==='set'){
   m.innerHTML=(can('users')?`<div class="card"><div class="card-title">المزامنة</div>${syncPanel()}</div>${bgCard()}`:'')+'<button class="btn btn-secondary" data-sync>مزامنة الآن</button> <button class="btn btn-secondary" data-backup>تنزيل نسخة احتياطية</button>';
+ }else if(view==='attendance'){
+  m.innerHTML=attendancePage();
+ }else if(view==='reports'){
+  m.innerHTML=reportsPage();
  }else{
   const [title,F]=ENT[view],fin=FIN.includes(view),w=can(view,2),old=db[view].find(r=>r.id===edit)||{};
   const rows=[...db[view]].sort((a,b)=>b.at-a.at);
@@ -669,6 +749,7 @@ document.addEventListener('submit',async e=>{
   }else{
    if(!can(view,2))return;
    if(view==='students'&&PH)d.photo=PH;
+   if(view==='students')d.groups=new FormData(f).getAll('groups');
    const old=db[view].find(r=>r.id===edit);
    if('amount' in d){d.amount=Math.round(d.amount*100);if(!confirm('تأكيد تسجيل مبلغ '+(d.amount/100).toFixed(2)+'؟ لا يمكن تعديله بعد الحفظ.'))return}
    await put(view,{id:crypto.randomUUID(),code:code(view),at:Date.now(),by:me.id,...old,...d});
@@ -686,7 +767,7 @@ document.addEventListener('click',async e=>{
  if('menu' in d)return $('nav').classList.toggle('open');
  if('theme' in d)return theme(localStorage.getItem('pal')==='paper'?'charcoal':'paper');
  if(d.v)$('nav').classList.remove('open');
- if(d.v){if(d.v==='out')me=null;else view=d.v;edit=null;render()}
+ if(d.v){touched=false;if(d.v==='out'){me=null;$('#online').innerHTML='';if(cfg.url)fb('/p/'+dev,'DELETE').catch(()=>{})}else view=d.v;edit=null;render()}
  else if(d.edit){edit=d.edit;render();scrollTo(0,0)}
  else if(d.rev&&can(view,2)){
   const r=db[view].find(x=>x.id===d.rev);
@@ -701,6 +782,11 @@ document.addEventListener('click',async e=>{
   $('#codeBox').innerHTML=`<p class="muted">الرمز يحتوي على كلمة مرور المزامنة، فأرسله لمن تثق به فقط.</p><textarea class="form-input" dir="ltr" rows="3" style="width:100%" readonly>${esc(c)}</textarea><div class="row"><button class="btn btn-secondary" data-copy="${esc(c)}">نسخ الرمز</button><a class="btn btn-success" style="text-decoration:none" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(text)}">إرسال بواتساب</a></div>`;
  }else if(d.copy){try{await navigator.clipboard.writeText(d.copy);b.textContent='تم النسخ'}catch{say('انسخ الرمز يدويًا')}}
  else if('syncoff' in d&&can('users',2)){if(confirm('إيقاف المزامنة على هذا الجهاز؟ بياناته تبقى عليه.')){delete cfg.url;delete cfg.room;delete cfg.pwd;localStorage.setItem('cfg',JSON.stringify(cfg));render()}}
+ else if(d.att&&can('attendance',2))await mark([d.att],d.s);
+ else if('allin' in d&&can('attendance',2)){const g=db.groups.find(x=>x.id===AG);await mark([g.teacher,...enrolled(AG).map(s=>s.id)].filter(p=>p&&!db.attendance.some(x=>x.id===attId(p))),'حاضر')}
+ else if('print' in d)print();
+ else if(d.pw&&can('users',2)){const v=prompt('كلمة السر الجديدة (من 4 إلى 8)');if(v===null)return;if(v.length<4||v.length>8)return say('كلمة السر من 4 إلى 8 حروف أو أرقام');const u=db.users.find(x=>x.id===d.pw);await put('users',{...u,hash:await hash(v,u.id)});alert('تم تغيير كلمة السر')}
+ else if('syncreset' in d){delete cfg.url;delete cfg.room;delete cfg.pwd;localStorage.setItem('cfg',JSON.stringify(cfg));say('');render()}
  else if('sync' in d)sync();
  else if('backup' in d&&can('users'))download('backup-'+new Date().toISOString().slice(0,10)+'.json',JSON.stringify(db));
  else if('csv' in d){
@@ -729,12 +815,13 @@ addEventListener('online',sync);addEventListener('offline',()=>status());
 })().catch(e=>say('تعذر تشغيل التخزين المحلي: '+e.message));
 let ask;
 const ios=/iphone|ipad|ipod/i.test(navigator.userAgent),installed=matchMedia('(display-mode: standalone)').matches||navigator.standalone;
-if(ios&&!installed)$('#install').hidden=false;
-addEventListener('beforeinstallprompt',e=>{e.preventDefault();ask=e;$('#install').hidden=false});
+if(installed)localStorage.setItem('noinstall','1');
+if(ios&&!installed&&!localStorage.getItem('noinstall'))$('#install').hidden=false;
+addEventListener('beforeinstallprompt',e=>{e.preventDefault();ask=e;$('#install').hidden=!!installed});
 addEventListener('appinstalled',()=>$('#install').hidden=true);
 $('#install').onclick=async()=>{
  if(ask){ask.prompt();await ask.userChoice;ask=null;$('#install').hidden=true}
- else{say('في Safari: اضغط زر المشاركة ثم «إضافة إلى الشاشة الرئيسية»');$('#install').hidden=true;setTimeout(()=>say(''),9000)}
+ else{localStorage.setItem('noinstall','1');say('في Safari: اضغط زر المشاركة ثم «إضافة إلى الشاشة الرئيسية»');$('#install').hidden=true;setTimeout(()=>say(''),9000)}
 };
 </script>
 </body>
