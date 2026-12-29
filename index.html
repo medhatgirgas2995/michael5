@@ -745,7 +745,7 @@ function render(){
   if(can('receipts'))s.push(['الإيرادات والدعم',(sum('receipts')+sum('support')).toFixed(2)],['المصروفات والأجور',(sum('expenses')+sum('payouts')).toFixed(2)],['الرصيد',(sum('receipts')+sum('support')-sum('expenses')-sum('payouts')).toFixed(2)]);
   m.innerHTML=`<div class="page-header"><div class="page-title">لوحة التحكم</div>${can('users',2)?'<button class="btn btn-primary" data-v="users"><i class="ti ti-user-plus"></i> إضافة مستخدم</button>':''}</div><div class="kpi-grid" style="grid-template-columns:repeat(auto-fit,minmax(190px,1fr))">${s.map(([n,v],i)=>`<div class="kpi-card"><div class="kpi-icon" style="background:rgba(var(--${['blue','green','green','red','yellow'][i]}-rgb),.15)"><i class="ti ti-${['users','users-group','trending-up','trending-down','wallet'][i]}"></i></div><div><div class="kpi-val">${v}</div><div class="kpi-lbl">${n}</div></div></div>`).join('')}</div>`;
  }else if(view==='users'){
-  m.innerHTML=`<form class="card form-grid" data-f="user">${input('name','الاسم')}${input('user','اسم المستخدم')}${input('pass','كلمة المرور','password','required minlength="4" maxlength="8"')}${field(['role','الدور',Object.values(ROLES)])}<button class="btn btn-primary">إضافة مستخدم</button></form><div class="card tbl-wrap"><table class="tbl">${db.users.map(u=>`<tr><td>${esc(u.name)}<td>${esc(u.user)}<td>${ROLES[u.role]}<td><button class="btn btn-secondary btn-sm" data-pw="${u.id}">تغيير كلمة السر</button> ${u.id===me.id?'':`<button class="btn btn-secondary btn-sm" data-toggle="${u.id}">${u.active?'إيقاف':'تفعيل'}</button>`}`).join('')}</table></div>`;
+  m.innerHTML=`<form class="card form-grid" data-f="user">${input('name','الاسم')}${input('user','اسم المستخدم')}${input('pass','كلمة المرور','password','required minlength="4" maxlength="8"')}${field(['role','الدور',Object.values(ROLES)])}<button class="btn btn-primary">إضافة مستخدم</button></form><div class="card tbl-wrap"><table class="tbl">${db.users.filter(u=>!u.deleted).map(u=>`<tr><td>${esc(u.name)}<td>${esc(u.user)}<td>${ROLES[u.role]}<td><button class="btn btn-secondary btn-sm" data-pw="${u.id}">تغيير كلمة السر</button> ${u.id===me.id?'':`<button class="btn btn-secondary btn-sm" data-toggle="${u.id}">${u.active?'إيقاف':'تفعيل'}</button> <button class="btn btn-danger btn-sm" data-del="${u.id}">إزالة</button>`}`).join('')}</table></div>`;
  }else if(view==='set'){
   m.innerHTML=(can('users')?`<div class="card"><div class="card-title">المزامنة</div>${syncPanel()}</div>${ratesCard()}${bgCard()}`:'')+'<button class="btn btn-secondary" data-sync>مزامنة الآن</button> <button class="btn btn-secondary" data-backup>تنزيل نسخة احتياطية</button>';
  }else if(view==='attendance'){
@@ -774,7 +774,7 @@ document.addEventListener('submit',async e=>{
    if(!u||await hash(d.pass,u.id)!==u.hash)return say('اسم المستخدم أو كلمة المرور غير صحيحة');
    me=u;view='home';
   }else if(kind==='login'||kind==='user'){
-   if(db.users.some(x=>x.user===d.user))return say('اسم المستخدم مستخدم من قبل');
+   if(db.users.some(x=>x.user===d.user&&!x.deleted))return say('اسم المستخدم مستخدم من قبل');
    const id=crypto.randomUUID();
    const role=kind==='login'?'manager':Object.keys(ROLES).find(k=>ROLES[k]===d.role);
    const u={id,name:d.name,user:d.user,role,active:true,hash:await hash(d.pass,id),u:0};
@@ -820,7 +820,10 @@ document.addEventListener('click',async e=>{
  else if('print' in d)print();
  else if(d.pw&&can('users',2)){const v=prompt('كلمة السر الجديدة (من 4 إلى 8)');if(v===null)return;if(v.length<4||v.length>8)return say('كلمة السر من 4 إلى 8 حروف أو أرقام');const u=db.users.find(x=>x.id===d.pw);await put('users',{...u,hash:await hash(v,u.id)});alert('تم تغيير كلمة السر')}
  else if('syncreset' in d){delete cfg.url;delete cfg.room;delete cfg.pwd;localStorage.setItem('cfg',JSON.stringify(cfg));say('');render()}
- else if('sync' in d)sync();
+ else if(d.del&&can('users',2)&&d.del!==me.id){
+  const u=db.users.find(x=>x.id===d.del);
+  if(confirm('إزالة المستخدم «'+u.name+'» نهائيًا؟')){await put('users',{...u,deleted:true,active:false,hash:''});render()}
+ }else if('sync' in d)sync();
  else if('backup' in d&&can('users'))download('backup-'+new Date().toISOString().slice(0,10)+'.json',JSON.stringify(db));
  else if('csv' in d){
   const F=ENT[view][1].filter(f=>f[2]!=='image');
